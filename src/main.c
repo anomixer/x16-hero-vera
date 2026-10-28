@@ -11,6 +11,7 @@
 #include "disk.h"
 #include "input.h"
 #include "audio.h"
+#include "fm.h"
 #include "text.h"
 #include "asset_table.h"
 
@@ -458,8 +459,9 @@ static void load_resources(void) {
     disk_copy_to_vram(asset_offset("FONT"), NEW_CHAR_ADDR, 1760, 0);
     /* Palette lives in VRAM Bank 1 ($1FA00), 16-bit part $FA00. */
     disk_copy_to_vram(asset_offset("PAL"), PALETTE_ADDR, 512, 1);
-    /* Music into VRAM Bank 1, 16-bit part $0000 (full addr $10000). */
-    disk_copy_to_vram(asset_offset("MUSIC"), 0x0000, asset_length("MUSIC"), 1);
+    /* FM groups load on demand; only PSG-only machines preload MUSIC. */
+    if (!fmPresent())
+        disk_copy_to_vram(asset_offset("MUSIC"), 0x0000, asset_length("MUSIC"), 1);
     /* Preload all 11 level maps (MAP0..MAP10, 24576 bytes) into VRAM Bank 1 ($1:9000). */
     disk_copy_to_vram(asset_offset("MAP0"), VRAM_MAPS_MASTER_ADDR, TOTAL_MAPS_SIZE, 1);
 
@@ -1718,7 +1720,7 @@ static void show_credit_screen(void) {
     text_print(13, 6, "using zsmkit by mooinglemur", 1);
     text_print(16, 9, "inspired by h.e.r.o.", 1);
     text_print(18, 7, "for atari and commodore 64", 1);
-    text_print(20, 13, "version: 1.02", 1);
+    text_print(20, 13, "version: 1.03", 1);
     text_print(23, 5, "apple ii vera port by anomixer", 1);
 }
 static void handle_updown(void) {
@@ -2192,6 +2194,7 @@ static void game_tick(void) {
         break;
     case ST_INITGAME:
         audioStopMusic();
+        if (fmPresent()) { fmPlay(MUSIC_GAMEOVER); fmStop(); }
         lives = LIFE_COUNT;
         level = startLevel;
         levelCompleted = 0;
@@ -2333,9 +2336,9 @@ int main(void) {
 
     disk_init();
     init_screen();
+    audioInit();
     load_resources();
     disk_close_assets();
-    audioInit();
     inputInit();
     load_leaderboard();
     startLevel = 1;

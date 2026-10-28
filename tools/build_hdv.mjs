@@ -150,15 +150,28 @@ function writeFile(name, fileType, aux, data) {
 
 // Register an ALREADY-PLACED fixed block range as a ProDOS "sapling" file.
 function addDataFile(name, fileType, baseBlock, numBlocks) {
-  const idxBlock = allocate()
-  const idx = new Uint8Array(BLOCK)
-  for (let i = 0; i < numBlocks; i++) {
-    const db = baseBlock + i
-    idx[i] = db & 0xFF
-    idx[i + 256] = (db >> 8) & 0xFF
+  const indices = []
+  for (let first = 0; first < numBlocks; first += 256) {
+    const block = allocate()
+    const idx = new Uint8Array(BLOCK)
+    for (let i = 0; i < Math.min(256, numBlocks - first); i++) {
+      const db = baseBlock + first + i
+      idx[i] = db & 0xFF
+      idx[i + 256] = db >> 8
+    }
+    disk.set(idx, block * BLOCK)
+    indices.push(block)
   }
-  disk.set(idx, idxBlock * BLOCK)
-  return { name, stType: 2, fileType, keyBlock: idxBlock, totalBlocks: 1 + numBlocks, eof: numBlocks * BLOCK, aux: 0x2000 }
+  let keyBlock = indices[0]
+  if (indices.length > 1) {
+    keyBlock = allocate()
+    const master = new Uint8Array(BLOCK)
+    indices.forEach((b, i) => { master[i] = b & 255; master[i + 256] = b >> 8 })
+    disk.set(master, keyBlock * BLOCK)
+  }
+  return { name, stType: indices.length > 1 ? 3 : 2, fileType, keyBlock,
+    totalBlocks: numBlocks + indices.length + (indices.length > 1 ? 1 : 0),
+    eof: name === "ASSETS" ? assets.length : numBlocks * BLOCK, aux: 0x2000 }
 }
 
 const startupBas = path.join(srcDir, "startup.bas")
@@ -192,6 +205,22 @@ const dataFiles = [
   addDataFile("ASSETS", 0x06, ASSET_START_BLOCK, ASSET_BLOCKS),
   fHiscore
 ]
+
+// Read through the actual ProDOS indices, rather than the contiguous source
+// range, so index overflow or malformed tree pointers fail the build.
+const assetFile = dataFiles[0]
+const readPointer = (block, index) => disk[block * BLOCK + index] |
+  (disk[block * BLOCK + index + 256] << 8)
+const recoveredAssets = Buffer.alloc(assets.length)
+for (let i = 0; i < ASSET_BLOCKS; i++) {
+  const indexBlock = assetFile.stType === 3
+    ? readPointer(assetFile.keyBlock, Math.floor(i / 256)) : assetFile.keyBlock
+  const dataBlock = readPointer(indexBlock, i % 256)
+  const count = Math.min(BLOCK, assets.length - i * BLOCK)
+  recoveredAssets.set(disk.subarray(dataBlock * BLOCK, dataBlock * BLOCK + count), i * BLOCK)
+}
+if (!recoveredAssets.equals(Buffer.from(assets))) throw new Error("ASSETS ProDOS index verification failed")
+console.log(`  Verified ASSETS through ProDOS ${assetFile.stType === 3 ? "tree" : "sapling"} indices: ${assets.length} bytes`)
 
 // ---- Rewrite the root directory (block 2) ----
 const vol = disk.subarray(2 * BLOCK, 3 * BLOCK)

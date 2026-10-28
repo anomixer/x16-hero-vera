@@ -12,6 +12,7 @@
 #include "audio.h"
 #include "sfx_table.h"
 #include "music_table.h"
+#include "fm.h"
 
 #define PSG_BASE 0xF9C0   /* in VRAM Bank 1: $1F9C0 */
 
@@ -138,6 +139,11 @@ static uint8_t  musicDelay   = 0;
 
 void audioPlayMusic(uint8_t trackIdx) {
     if (trackIdx >= MUSIC_TRACK_COUNT) return;
+    if (fmPresent()) {
+        musicActive = 0;
+        psg_silence_all();
+        if (fmPlay(trackIdx)) return;
+    }
     const MusicTrack *t = &musicTracks[trackIdx];
     musicBase       = t->offset;
     musicOffset     = t->offset;
@@ -152,6 +158,7 @@ void audioPlayMusic(uint8_t trackIdx) {
 }
 
 void audioStopMusic(void) {
+    fmStop();
     musicActive = 0;
     musicLoop = 0;
     psg_silence_all();
@@ -217,9 +224,11 @@ static void musicTick(void) {
 void audioServiceAudio(void) {
     sfxTick();
     musicTick();
+    fmTick();
 }
 
 void audioInit(void) {
+    fmInit();
     for (uint8_t i = 0; i < SFX_COUNT; i++) { sfxPlaying[i] = 0; sfxIndex[i] = 0; sfxDelay[i] = 0; }
     musicActive = 0;
     engineSpeed = 0;

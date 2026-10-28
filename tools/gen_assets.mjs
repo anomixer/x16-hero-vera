@@ -40,6 +40,7 @@ for (let i = 0; i <= 10; i++) {
 }
 // MUSIC — the packed ZSM->PSG blob from gen_music.mjs (in build/).
 ASSETS.push({ key: "MUSIC", file: path.join(buildDir, "music.blob"), skip: 0 })
+ASSETS.push({ key: "FM", file: path.join(buildDir, "fm.blob"), skip: 0 })
 
 if (!fs.existsSync(buildDir)) fs.mkdirSync(buildDir, { recursive: true })
 

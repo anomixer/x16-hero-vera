@@ -1,5 +1,35 @@
 # AGENTS.md — x16-hero VERA port
 
+## v1.03 FM release
+
+- Full-preload/cross-bank experiment was rejected after user reported occasional audio
+  stutters/drops, including TITLE around 22–24 seconds. Reverted runtime sources and FM
+  generator to `backup-fm-phase-v1.03/`. Do not reintroduce full preload without validation;
+  uninterrupted music takes priority over eliminating phase-transition disk reads.
+- `x16-hero-vera.hdv` restored byte-for-byte from the accepted phase-loading backup:
+  SHA256 `EE4945C029E64D28B5B3338C20D69A5DF8489AFC350A13856F256A11587B5F45`.
+- Retained build-time source-ZSM/VZM tick/register/key-event verification (all five pass).
+
+- Optional YM2151 FM chip BUSY-transition probe uses Slot 2 $C0A0/$C0A1 or Slot 4 $C0C0/$C0C1.
+- `tools/gen_fm.mjs` converts all five ZSM tracks with the vendored veratest VZM converter,
+  then LZ compresses with a 2048-byte history limit and verifies round-trip bytes.
+- `src/fm.c` decodes compressed music from Bank 1 below $19000 using 2048 bytes of RAM.
+- FM phase groups replace the old PSG music region: TITLE 23086 B, gameplay jingles
+  3820 B, HIGHSCORE 22923 B. Gameplay jingles preload at ST_INITGAME; subsequent ordinary
+  deaths/level completions need no disk access. Title/highscore phase changes reopen ASSETS.
+- No FM preserves original PSG playback. Failed FM reads disable FM and attempt PSG reload.
+- `audioInit()` detects FM before `load_resources()`: FM machines skip the 36743-byte
+  PSG MUSIC preload. PSG sound effects remain enabled in both modes.
+- Only BASIC startup reports FM presence; the title-screen status footer was removed
+  at the user's request to retain the original clean layout. TITLE/HIGHSCORE use original ZSM loop
+  points; independently compressed loop segments avoid repeating the intro.
+- ASSETS is 136844 bytes: HDV creation now uses ProDOS tree indices above 128 KB and
+  verifies all bytes by reading through those indices, fixing the first test's corrupt graphics.
+- Slot 2/4 builds and bounded-history round trips pass. User confirmed FM playback,
+  reported no gameplay problems, and accepted v1.03 as final.
+- Release filename remains `x16-hero-vera.hdv`. Test/version duplicate images and generated
+  `build/` files were removed after release preparation; `build.bat` regenerates the latter.
+
 Port of the Commander X16 game by Clergy Games ([x16-hero](https://github.com/joolin1/x16-hero), a H.E.R.O. sequel) to the **Apple II
 VERA FPGA card** platform (apple2ts), located at `C:\dev\x16-hero-vera`.
 
@@ -26,9 +56,10 @@ exact platform and provides reusable, proven scaffolding:
 
 - Polling VSYNC loop in `main()` (no IRQ handler)
 - Music converted at build time from ZSM → PSG register streams (`tools/gen_music.mjs`),
-  played from VRAM by a 60Hz decoder
+  or compressed PSG+FM VZM streams (`tools/gen_fm.mjs`), played from VRAM by a 60Hz decoder
 - Assets packed into one `assets.blob` (`tools/gen_assets.mjs`) and installed as ProDOS file
-  `ASSETS`; read through MLI `OPEN`/`SET_MARK`/`READ` during boot, then closed
+  `ASSETS`; read through MLI `OPEN`/`SET_MARK`/`READ` during boot, then closed.
+  FM music phase changes reopen ASSETS, load the appropriate group, and close it again.
 
 ## Architecture & Platform Specifications
 
@@ -38,9 +69,12 @@ exact platform and provides reusable, proven scaffolding:
 - `DC_VIDEO` bit layout on this card: bit0=VGA, bit4=L0, bit5=L1, bit6=sprites — **NOT** the X16 layout
 - 16-bit signed `int16` arithmetic for creature screen positions (llvm-mos uses 16-bit ints)
 - 8-bit LFSR for random creature frame/offset (polynomial `$1d`)
-- **Zero Runtime Asset Disk Access**: All maps (11 caves), sprites, tiles, and 5 PSG tracks
-  preloaded at boot from `ASSETS`; level switches via VERA-to-VERA hardware copy
-  (`vram_copy`). `HISCORE.BIN` is accessed through ProDOS file calls when scores load/save.
+- **Resident Gameplay Assets**: All maps (11 caves), sprites and tiles are
+  preloaded at boot from `ASSETS`; five PSG tracks preload only without FM.
+  Level switches use VERA-to-VERA hardware copy
+  (`vram_copy`). With FM, phase groups replace PSG data: TITLE at menu, three jingles
+  at game start, HIGHSCORE on completion/high-score entry. Ordinary deaths and level changes
+  need no asset reads. `HISCORE.BIN` uses ProDOS file calls when scores load/save.
 
 ## Memory Map
 
@@ -67,13 +101,13 @@ $1000 +---------------------------------------------------+
       | BASIC.SYSTEM scratch ($1300-$13FF, preserved)     |
 $1400 +===================================================+
       |                                                   |
-      | MAIN.BIN Game Engine (~20.6 KB, loads at $1400)   |
+      | MAIN.BIN loaded code/data: 25,019 B at $1400      |
       | (.text, .rodata, .data, .bss, .noinit)            |
-      | Ends at ~$666B                                    |
+      | Loaded data ends $75BA; BSS ends $8A2A            |
       |                                                   |
-$666C +---------------------------------------------------+
+$8A2B +---------------------------------------------------+
       |                                                   |
-      | Free RAM (~22.4 KB headroom below stack)          |
+      | Headroom below soft stack: 13,269 B               |
       |                                                   |
 $BE00 +---------------------------------------------------+
       | LLVM-MOS C soft stack base (__stack, grows down)  |
@@ -108,8 +142,7 @@ $FFFF +---------------------------------------------------+
 
 | VRAM Address | Size | Identifier | Purpose |
 | :--- | :--- | :--- | :--- |
-| **`$1:0000 - $1:8C54`** | **35.9 KB** | **`MUSIC`** | **5 PSG Music Streams** (TITLE, HIGHSCORE, GAMEOVER, etc.) |
-| `$1:8C55 - $1:8FFF` | 939 B | *(Safety Gap)* | Buffer gap between music and maps |
+| **`$1:0000 - $1:8FFF`** | **36,864 B capacity** | **Music area** | PSG: all five tracks, 36,743 B through `$1:8F86`; FM: one compressed phase group at a time |
 | **`$1:9000 - $1:EFFF`** | **24.0 KB** | **`VRAM_MAPS_MASTER_ADDR`** | **Master Maps Preload Buffer**<br>• `$1:9000-$1:9FFF`: `MAP0` Menu Cave (4 KB)<br>• `$1:A000-$1:EFFF`: `MAP1`–`MAP10` Gameplay Caves (20 KB) |
 | `$1:F000 - $1:F9BF` | 2.4 KB | *(Unused)* | Safety margin before hardware registers |
 | **`$1:F9C0 - $1:F9FF`** | **64 B** | **PSG Registers** | **VERA Hardware 16-Channel PSG Registers** |
@@ -118,6 +151,13 @@ $FFFF +---------------------------------------------------+
 | `$1:FE00 - $1:FFFF` | 512 B | *(Unused)* | Top VRAM margin |
 
 ## Development log
+
+Current v1.03 linked RAM includes a 2,048-byte FM history buffer at `$81A7-$89A6`
+inside BSS (`__bss_end=$8A2B`); it is allocated in both audio modes. Addresses may
+change on rebuilding modified code. FM phase ranges are TITLE `$1:0000-$1:5A2D`
+(23,086 B), gameplay jingles `$1:0000-$1:0EEB` (3,820 B), and HIGHSCORE
+`$1:0000-$1:598A` (22,923 B). Full decompressed VZM is never resident.
+Historical session notes below describe their implementation at the time.
 
 ### Session 1 — initial port + strip fix
 

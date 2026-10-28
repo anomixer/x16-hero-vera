@@ -8,7 +8,7 @@ typedef struct {
     uint32_t length;
 } AssetEntry;
 
-#define ASSET_COUNT 17
+#define ASSET_COUNT 18
 static const AssetEntry assetTable[ASSET_COUNT] = {
     { "TILES", 0, 11648 },
     { "SPRITE0", 11648, 3328 },
@@ -27,4 +27,5 @@ static const AssetEntry assetTable[ASSET_COUNT] = {
     { "MAP9", 46176, 2048 },
     { "MAP10", 48224, 2048 },
     { "MUSIC", 50272, 36743 },
+    { "FM", 87015, 49829 },
 };

@@ -168,6 +168,25 @@ void disk_close_assets(void) {
     }
 }
 
+uint8_t disk_load_music(uint32_t offset, uint16_t address, uint16_t length) {
+    if (!asset_open) {
+        if (!make_full_path(assets_leaf) || !open_file(file_path, &asset_ref)) return 0;
+        asset_open = 1;
+    }
+    uint8_t ok = 1;
+    while (length) {
+        uint16_t requested = length > BLOCK_BYTES ? BLOCK_BYTES : length;
+        uint16_t got = 0;
+        if (!set_mark(asset_ref, offset) || !read_chunk(asset_ref, transfer_buffer, requested, &got) || got != requested) { ok = 0; break; }
+        VERA.control = 0;
+        vera_set_addr(VERA_INC_BANK1, address);
+        for (uint16_t i = 0; i < got; i++) VERA.data0 = transfer_buffer[i];
+        address += got; offset += got; length -= got;
+    }
+    disk_close_assets();
+    return ok;
+}
+
 void disk_copy_to_vram(uint32_t offset, uint32_t vram_addr, uint32_t length, uint8_t bank) {
     vera_set_addr(bank ? VERA_INC_BANK1 : VERA_INC_BANK0, (uint16_t)vram_addr);
     while (length) {
