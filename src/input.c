@@ -148,10 +148,13 @@ void inputUpdate(void) {
 
     /* Apple II Native Joystick Buttons:
      * Button 0 ($C061) = Laser (Button A)
-     * Button 1 ($C062) & Button 2 ($C063) = Dynamite (Button B) */
+     * Button 1 ($C062) = Dynamite (Button B)
+     * PB2 ($C063) is intentionally ignored: an unconnected/floating PB2
+     * reads bit 7 high on AppleWin, which this check would treat as a
+     * permanently held JOY_BUTTON_B and freeze menu input via inputwait.
+     * Keyboard J/Z remains the dynamite input. */
     if ((*(volatile uint8_t *)0xC061 & 0x80) != 0) activeMask |= JOY_BUTTON_A;
     if ((*(volatile uint8_t *)0xC062 & 0x80) != 0) activeMask |= JOY_BUTTON_B;
-    if ((*(volatile uint8_t *)0xC063 & 0x80) != 0) activeMask |= JOY_BUTTON_B;
 
     /* Apple II Native Joystick Paddles: Paddle 0 (X), Paddle 1 (Y).
      * Center is ~128. Thresholds 110 / 145 provide an immediate, crisp response

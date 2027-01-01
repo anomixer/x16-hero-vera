@@ -1,8 +1,10 @@
 # Mine Rescue (H.E.R.O.) — Apple II VERA Port
 
-**Software version: v1.03**
+**Software version: v1.04**
 
-v1.03 detects the optional YM2151 FM chip in Slot 2 or Slot 4 and displays
+v1.04 fixes menu input on AppleWin by ignoring the unconnected PB2 input and
+retains the optional YM2151 FM support introduced in v1.03. It detects the
+YM2151 FM chip in Slot 2 or Slot 4 and displays
 the veratest-style `STATUS: YM2151 (OPM) FM CHIP FOUND` or
 `STATUS: NO YM2151 (OPM) FM CHIP FOUND` during BASIC startup, before loading MAIN.
 The title screen keeps the original clean layout. Without FM,
@@ -62,7 +64,7 @@ Developed in C compiled with [llvm-mos](https://github.com/llvm-mos/llvm-mos) (`
 ## Memory Architecture & VRAM Layout
 
 Graphics and maps stay resident in VRAM. The music area holds either all PSG
-tracks or one FM phase group. Sizes below describe the v1.03 build; linked
+tracks or one FM phase group. Sizes below describe the v1.04 build; linked
 RAM addresses can change with subsequent builds.
 
 ### 1. Apple II 6502 RAM (64 KB)
@@ -71,10 +73,10 @@ RAM addresses can change with subsequent builds.
 - **`$0050 - $00BF`**: C Language Zero Page variables (112 bytes).
 - **`$0100 - $0FFF`**: Hardware stack, input buffer, Text Page 1, ProDOS driver buffers.
 - **`$1000 - $13FF`**: ProDOS QUIT and BASIC.SYSTEM preserved regions.
-- **`$1400 - $75BA`**: **`MAIN.BIN` loaded code/data** (25,019 bytes).
-- **`$75BB - $8A2A`**: BSS and alignment space; includes ProDOS buffers and the FM decoder history.
-- **`$81A7 - $89A6`**: **FM LZ history buffer** (2,048 bytes, included in BSS above; allocated in both modes).
-- **`$8A2B - $BDFF`**: Headroom below the downward-growing soft stack (13,269 bytes, shared with stack use).
+- **`$1400 - $74E6`**: **`MAIN.BIN` loaded code/data** (24,807 bytes).
+- **`$74E7 - $892D`**: BSS and alignment space; includes ProDOS buffers and the FM decoder history.
+- **`$80A7 - $88A6`**: **FM LZ history buffer** (2,048 bytes, included in BSS above; allocated in both modes).
+- **`$892E - $BDFF`**: Headroom below the downward-growing soft stack (13,522 bytes, shared with stack use).
 - **`$BE00`**: LLVM-MOS C soft stack base (grows downward).
 - **`$BF00 - $BFFF`**: ProDOS MLI entry vector and system global page.
 
@@ -172,7 +174,7 @@ build.bat
 
 This will automatically:
 1. Convert `.zsm` tracks into PSG streams and compressed PSG+FM VZM streams; verify LZ round trips, including independent loop segments.
-2. Pack graphics, maps and both music versions into `assets.blob` (136,844 bytes in v1.03).
+2. Pack graphics, maps and both music versions into `assets.blob` (136,844 bytes in v1.04).
 3. Compile both Slot 2 (`MAIN.BIN`) and Slot 4 (`MAIN4.BIN`) binaries.
 4. Use the bundled Cadius to create a fresh 800K ProDOS volume, add `PRODOS`,
    `BASIC.SYSTEM`, and `CLOCK.SYSTEM` from `assets/prodos-system/`, then construct the

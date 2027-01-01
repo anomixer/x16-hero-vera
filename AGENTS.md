@@ -1,5 +1,21 @@
 # AGENTS.md — x16-hero VERA port
 
+## v1.04 input fix
+
+- `src/input.c` no longer reads Apple II PB2 (`$C063`). On AppleWin an unconnected
+  PB2 reads bit 7 high, which the game's active-high button test misread as a
+  permanently held `JOY_BUTTON_B`; the resulting `_joy0=0x7F` kept `inputwait`
+  set and swallowed every menu key. PB0/PB1 buttons and both paddle axes remain,
+  so keyboard input works on AppleWin/apple2ts without changing emulator code.
+- Rebuilt `x16-hero-vera.hdv` (819,200 bytes) while preserving the existing
+  `HISCORE.BIN`: SHA256 `9942EC472E803DB5267FD4193E38E17A2E26E58EBB722AFAB0AB26B7DDFE0083`.
+- In-game credits and README now report v1.04. Removing the PB2 check shrinks
+  `MAIN.BIN` loaded code/data to 24,807 bytes; README RAM-map ranges updated.
+- Verified with AppleWin v1.33.0.0 (VERA fork with the FM BUSY CPU-cycle fix):
+  Down moves the menu cursor to SET START LEVEL and X opens the `<01>` level
+  confirmation. The FM BUSY fix itself is in AppleWin `VERAYM`; v1.04 does not
+  modify the game's FM playback code.
+
 ## v1.03 FM release
 
 - Full-preload/cross-bank experiment was rejected after user reported occasional audio
